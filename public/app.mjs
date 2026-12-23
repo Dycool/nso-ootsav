@@ -3,6 +3,8 @@ import { convert } from './convert.mjs';
 import { archive } from './zip.mjs';
 
 const $=id=>document.getElementById(id);
+const hosted=location.origin==='https://dycool.github.io';
+const apiRoot=hosted?'https://nso-worker-backend.diogoenes0.workers.dev/api/nso/ootsav/':'/api/';
 let session, pending, notes, result, templates, busy=false;
 function status(message='',error=false) {
   $('status').hidden=!message;
@@ -30,7 +32,7 @@ async function run(message,action) {
   }
 }
 async function api(path,body) {
-  const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});
+  const response=await fetch(apiRoot+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'});
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Sign-in needs the OoT Save server.');
   const value=await response.json();
   if (!response.ok) {
@@ -42,7 +44,17 @@ async function api(path,body) {
   }
   return value;
 }
-$('begin').onclick=()=>show('login');
+$('begin').onclick=()=>run('Checking the sign-in service…',async()=>{
+  if (hosted) {
+    try {
+      const response=await fetch(apiRoot+'health',{cache:'no-store',credentials:'omit',redirect:'error'});
+      if (!response.ok || (await response.json()).service!=='ootsav') throw Error();
+    } catch {
+      throw new Error('The OoT Save service is unavailable. Try again later or run node server.mjs from the repository.');
+    }
+  }
+  show('login');
+});
 $('consent').onchange=()=>{
   $('open').disabled=!$('consent').checked;
   if (!$('consent').checked) { pending=null;$('paste').hidden=true;$('link').value=''; }

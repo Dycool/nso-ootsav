@@ -6,6 +6,8 @@
 
 **Rebuild your Ocarina of Time save for Longshot using Zelda Notes.**
 
+> 🚧 **Unfinished** — OoT Save reconstructs part of your progress. It cannot make a 1:1 copy yet. Back up your saves and test with a separate Longshot profile.
+
 🌐 **[Open OoT Save](https://dycool.github.io/nso-ootsav/)**
 
 ---
@@ -16,7 +18,21 @@
 2. Sign in with your Nintendo Account and select **Extract save file from Zelda Notes**.
 3. Review what could not be transferred and download the ZIP.
 
-> ⚠️ **Experimental** — Back up your saves first. Your live position is used as the starting point. Items, supplies and world events may differ from your Switch 2 save.
+## 🛠️ What's Still Missing
+
+Some of these values can be estimated. Zelda Notes may never provide enough information to recover others exactly.
+
+- [ ] Individual hidden grottos, dungeon floors, scarecrow spots and remaining room visits
+- [ ] Map icons, world states, door locks, spent keys, switches and puzzles
+- [ ] Remaining episode and knowledge flags, partial quests and NPC dialogue
+- [ ] Exact enemy counts for each variant and unassigned defeats
+- [ ] Custom scarecrow songs and Gossip Stone research
+- [ ] Current health, magic, rupees, ammo and bottle contents
+- [ ] Equipped gear, button assignments, upgrades and optional rewards
+- [ ] Save-slot playtime, time of day and temporary game state
+- [ ] Photos, mini-game records and other Zelda Notes statistics
+
+Live position detection and loading the resulting save in Longshot still need an end-to-end test with a Switch 2.
 
 ---
 

@@ -1,3 +1,4 @@
+import { evidence, families } from './evidence.mjs';
 import { Save, hash, REVISION } from './save.mjs';
 import { bit, validate } from './notes.mjs';
 import { areas, rooms, plots } from './world.mjs';
@@ -123,6 +124,7 @@ export function convert(notes, base, caption, { infer = true } = {}) {
     add(questItems[name],name);
   }
   stats.quests=quests.length;
+  evidence(notes,save,set,add,log);
   if (quests.includes('Defeat_Ganon')) set('IsGameClear',1,'Final quest completed');
   const songs=['EponaSong','FireBolero','ForestMinuet','LightPrelude','SariaSong','ShadowNocturne',
     'SpiritRequiem','StormSong','SunSong','TimeSong','WaterSerenade','ZeldaLullaby'];
@@ -156,6 +158,7 @@ export function convert(notes, base, caption, { infer = true } = {}) {
   }
   // The guide identifies individual variants. A family total cannot tell us
   // the exact split, so only restore the lower bound for each confirmed type.
+  if(infer) families(f,r,counted,set,stats);
   stats.minimumCounters=0;
   if (infer) for (const [i,enemy] of Object.entries(ids.enemies)) {
     if (counted.has(enemy) || !bit(f.defeatedEnemy,i)) continue;
@@ -190,6 +193,7 @@ export function convert(notes, base, caption, { infer = true } = {}) {
   }
   if (quests.includes('Get_StoneOfFire')) add('Armor_Child_Gauntlet_Goron','Goron Ruby');
   if (quests.includes('Get_StoneOfWater')) add('Item_Scale_Silver','Zora Sapphire');
+  if(r.usedItems?.arrow>0) add('Weapon_Range_Bow','Arrow use');
   if (acquired.has('Weapon_Range_Bow')) add('Item_Quiver_Small','Bow');
   if (acquired.has('Weapon_Range_SlingShot')) add('Item_BulletBag_Small','Slingshot');
   if (r.usedItems?.bomb>0) add('Item_BombBag_Small','Bomb use');

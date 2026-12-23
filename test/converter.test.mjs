@@ -92,3 +92,21 @@ test('live position updates both files and archive contains only one slot',async
   }
   assert.equal(zip.readUInt32LE(offset),0x02014b50);
 });
+
+test('guide evidence and enemy families are optional and preserve completed quests',()=>{
+  const flags=blank();
+  flags.location[0]=1;
+  for(const [key,i] of [['hiddenGrotto',4],['scarecrow',7],['episode',149],['defeatedEnemy',16],['defeatedEnemy',17]]) flags[key][i>>3]|=1<<(i%8);
+  const notes={flags,player,report:{playtimeTotal:1.25,defeatedEnemies:{Enemy_Tektite:5}},
+    songs:{bonooru:[{fingering:2}]},gossip:{unlockedTargetStonesFlag:[3]}};
+  const full=convert(notes,progress,caption),save=new Save(full.progress);
+  assert.equal(save.get('DefeatedEnemyNum.Enemy_Tektite_Red')+save.get('DefeatedEnemyNum.Enemy_Tektite_Blue'),5);
+  assert.equal(save.get('IsGet.Item_Melody_StormSong'),1);
+  assert.equal(save.get('IsVisitLocation.LakeHylia'),1);
+  assert.match(full.log.omissions.join(' '),/bonooru.*2 stones.*1h 15m/);
+  const strict=new Save(convert(notes,progress,caption,{infer:false}).progress);
+  assert.equal(strict.get('DefeatedEnemyNum.Enemy_Tektite_Red'),0);
+  flags.episode[19]|=2;
+  const done=convert(notes,progress,caption);
+  assert.equal(done.log.inferred.some(x=>x.field==='Step_SubEvent_GetScarecrow'),false);
+});

@@ -159,17 +159,18 @@ function render() {
   const f=notes.flags;
   const missing=[
     'Current health, magic, rupees, ammo, bottle contents and equipped slots are unavailable. Health starts full.',
-    'Door locks, switches, partial quests, exact spawn conditions and playtime may differ. Use a separate profile.',
+    'Door locks, switches, partial quests and exact spawn conditions may differ. Use a separate profile.',
     infer?'Equipment, keys, room visits, planted beans and '+s.containers+' boss heart containers are inferred.':'Inferred equipment, keys, visits and boss rewards are excluded.',
-    'Guide markers, map states, custom songs, photos, mini-games and app statistics are omitted.',
-    ...warnings
+    'Photos, mini-games and app statistics are omitted.',
+    ...result.log.omissions,...warnings
   ];
   if(bit(f.location,21)) missing.push('Enemy Museum visit.');
   if(infer&&bit(f.room,275)) missing.push("Room 27 in Ganon's Castle.");
-  for(const [key,label] of [['floor','Dungeon floors'],['hiddenGrotto','Hidden grottos'],['scarecrow','Scarecrow spots']]) {
-    const n=count(f[key]);
-    if(n) missing.push(label+' omitted ('+n+').');
+  for(const [key,label] of [['floor','Dungeon floors'],['hiddenGrotto','Hidden grottos'],['scarecrow','Scarecrow spots'],['state','World states'],['icon','Map icons']]) {
+    const n=s[key]??count(f[key]);
+    if(n) missing.push(label+' not copied individually ('+n+').');
   }
+  if(s.estimatedFamilies?.length) missing.push('Estimated enemy variant counts for '+s.estimatedFamilies.join(', ')+'.');
   if(!notes.report) missing.push('Enemy totals were unavailable.');
   else if(s.minimumCounters||notes.report.defeatTotal!==s.enemies) missing.push('Exact defeat counts are unavailable for some enemies.');
   if(notes.missingPages?.length) missing.push('Unavailable menus: '+notes.missingPages.join(', '));

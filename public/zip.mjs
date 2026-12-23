@@ -12,13 +12,10 @@ function pack(size) {
   const b=new Uint8Array(size), v=new DataView(b.buffer);
   return { b, short:(i,x)=>v.setUint16(i,x,true), long:(i,x)=>v.setUint32(i,x,true) };
 }
-export function archive(result, notes) {
+export function archive(result) {
   const files={
     'slot_00/progress.sav':result.progress,
-    'slot_00/caption.sav':result.caption,
-    'conversion.json':encoder.encode(JSON.stringify(result.log,null,2)),
-    'notes.json':encoder.encode(JSON.stringify(notes,null,2)),
-    'README.txt':encoder.encode('Experimental reconstruction for Longshot. Back up your saves. Use a separate profile with the game closed. Copy only the slot_00 folder to the profile’s saves/save/<user>/ folder. The starter position is Kokiri Forest. Read conversion.json for assumptions. Keep notes.json private.\r\n')
+    'slot_00/caption.sav':result.caption
   };
   const parts=[], directory=[];
   let offset=0, size=0;

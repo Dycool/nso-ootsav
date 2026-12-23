@@ -12,11 +12,11 @@
 
 ## 🎮 How to Use
 
-1. Sync your adventure with **Zelda Notes**.
+1. Load your save on Switch 2 and keep **Zelda Notes** connected.
 2. Sign in with your Nintendo Account and select **Extract save file from Zelda Notes**.
-3. Review your progress and download the ZIP.
+3. Review what could not be transferred and download the ZIP.
 
-> ⚠️ **Experimental** — Back up your saves first. You start as child Link in Kokiri Forest. Items, supplies and world events may differ from your Switch 2 save.
+> ⚠️ **Experimental** — Back up your saves first. Your live position is used as the starting point. Items, supplies and world events may differ from your Switch 2 save.
 
 ---
 

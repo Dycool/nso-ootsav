@@ -1,5 +1,7 @@
 import { Save, hash, REVISION } from './save.mjs';
 import { bit, validate } from './notes.mjs';
+import { areas, rooms, plots } from './world.mjs';
+import { playerFrom } from './live.mjs';
 import * as ids from './catalog.mjs';
 
 // Indices from the Ocarina Complete Guide. Never count trap chests,
@@ -12,6 +14,9 @@ const rewards = {
   134:'Weapon_Sword_Kokiri',144:'Armor_Adult_HoverBoot',172:'Item_Longshot'
 };
 const known = {
+  11:rewards[134],12:rewards[126],17:rewards[93],18:rewards[19],19:rewards[122],
+  20:rewards[43],21:rewards[92],22:rewards[106],23:rewards[28],24:rewards[172],
+  25:rewards[17],26:rewards[4],27:rewards[15],28:rewards[144],29:rewards[114],30:rewards[63],
   31:'Item_Melody_StormSong',32:'Item_Melody_ShadowNocturne',33:'Item_Melody_SunSong',
   34:'Item_Melody_TimeSong',35:'Item_Melody_ZeldaLullaby',36:'Item_Melody_SariaSong',
   37:'Armor_Child_Gauntlet_Goron',39:'Item_DinFire',41:'Item_Arrow_Fire',
@@ -32,11 +37,33 @@ const keys = {
   ShadowTemple:[141,145,147,150], SpiritTemple:[154,161,162,164,166], WaterTemple:[171,173,174,175]
 };
 
+function applyPlayer(save,card,player) {
+  const p=playerFrom({...player,messageType:'map_sync_player_info'});
+  if (!p || !Object.hasOwn(areas,p.stageId)) throw Error('A live position in a supported area is required. Move outside and retry.');
+  const {stageId,playerPos:pos,playerFront:front,isChild}=p;
+  const [index,folder,location,min,max]=areas[stageId];
+  if (pos.some((v,i)=>v<min[i]||v>max[i]) || stageId.endsWith(isChild?'_Adult':'_Child'))
+    throw Error('Position and map disagree. Stand on safe ground and retry.');
+  const yaw=Math.atan2(front[0],front[2]);
+  save.string('Sequence_CurrentBanc',stageId);
+  save.set('System_CurrentBancIndex',index);
+  save.set('Sequence_IsChildhood',Number(isChild));
+  save.string(0x4A6BDB7D,stageId);
+  for(const field of ['PlayerStatus.SavePos','Player_Pos_For_Map',0x8773F02D]) save.vector(field,pos);
+  save.float('PlayerStatus.SavePosRadY',yaw);
+  save.float('Player_Rot_For_Map',yaw*180/Math.PI+(yaw<0?180:-180));
+  card.vector('CaptionData.Pos',pos);
+  const subarea=stageId.startsWith('HyruleField_')&&['LakeHylia','LonLonRanch'].includes(p.zoneId);
+  card.string('CaptionData.LocationName',subarea?p.zoneId:location);
+  card.string(0x0CCCC6CD,folder+'/'+stageId);
+}
+
 export function convert(notes, base, caption, { infer = true } = {}) {
   const { flags:f, report:r={} } = validate(notes);
   const save = new Save(base), card = new Save(caption,'caption');
+  applyPlayer(save,card,notes.player);
   const log = { revision:REVISION, base:'Longshot kokiri-start', infer, stats:{}, mapped:[], inferred:[], warnings:[],
-    retained:'Kokiri Forest start, child form, wallet balance, ammo, equipment slots, local switches and other unobserved values use the starter save. Some quest transitions and doors may not work.' };
+    retained:'Wallet balance, ammo, equipment slots, local switches and other unobserved values use the starter save. Some quest transitions and doors may not work.' };
   const acquired = new Map(), stats=log.stats;
   const set = (name, value, reason, inferred=false) => {
     save.set(name,value);
@@ -68,6 +95,27 @@ export function convert(notes, base, caption, { infer = true } = {}) {
   ids.locations.forEach((name,i)=>{
     if (name && bit(f.location,i)) {set('IsVisitLocation.'+name,1,'Location #'+i);stats.locations++;}
   });
+  // The floor history proves a visit, but does not identify locks or switches.
+  const floorLocations=[22,22,22,22,22,26,26,26,26,26,24,24,24,25,25,25,25,25,30,30,29,29,
+    29,29,31,27,27,27,27,32,32,28,28,28,28,23,23,33,33,33,33,33,33,33];
+  if(infer) floorLocations.forEach((location,i)=>{
+    const field='IsVisitLocation.'+ids.locations[location];
+    if(bit(f.floor,i)&&!save.get(field)) set(field,1,'Dungeon floor #'+i,true);
+  });
+  // The room and soil fields match the guide's stage/room and actor IDs.
+  // Their boolean semantics are inferred, so leave them alone in strict mode.
+  for (const [group,fields] of Object.entries({room:rooms,softSoil:plots})) {
+    stats[group]=0;
+    for (let i=0;i<f[group].length*8;i++) if(bit(f[group],i)&&infer&&fields[i]) {
+      set(fields[i],1,group+' #'+i,true);
+      stats[group]++;
+    }
+  }
+  if(stats.softSoil) add('Item_MagicBean','Planted beans',0);
+  for(const [index,name] of Object.entries({
+    192:'KakarikoVillage_LeaveKakariko_Npc_Hylia_Talon_Adult',
+    193:'IsMalonAppear_Market',194:'IsMalonAppear_HyruleCastleSecondTime'
+  })) if(bit(f.episode,index)) set(name,1,'Guide episode #'+index);
   const quests=[];
   for (const [i,name] of Object.entries(ids.quests)) if (bit(f.episode,i)) {
     quests.push(name);
@@ -117,7 +165,7 @@ export function convert(notes, base, caption, { infer = true } = {}) {
   }
   log.coverage={reportedDefeats:r.defeatTotal,reportedLocations:r.visitLocationCount,
     reportedQuests:r.questClearCount,
-    note:'Family and variant totals can overlap. Unmapped locations, rooms, floors and report data are preserved in notes.json.'};
+    note:'Family and variant totals can overlap. Only matched counters are restored.'};
   for (const [i,name] of Object.entries(rewards)) if (bit(f.treasureBox,i)) add(name,'Chest #'+i);
   for (const [i,name] of Object.entries(known)) if (bit(f.knowledge,i)) add(name,'Guide knowledge #'+i);
   for (const [k,name] of Object.entries({dins_fire:'Item_DinFire',farores_wind:'Item_FaroreWind',
@@ -127,7 +175,13 @@ export function convert(notes, base, caption, { infer = true } = {}) {
   for (const [k,name] of Object.entries({boomerang:'Item_Boomerang',fairy_bow:'Weapon_Range_Bow',
     fairy_slingshot:'Weapon_Range_SlingShot',hookshot:'Item_Hookshot',megaton_hammer:'Item_Hammer'}))
     if (r.usedSpecialItems?.[k]>0) add(name,'Item used: '+k);
-  if (bit(f.knowledge,52)) {
+  for(const [i,name] of Object.entries({38:'DekuStick',40:'Bottle_BlueFire',43:'Bottle_Letter',
+      44:'Bottle_Fish',45:'MagicBean',47:'Bottle_Bug'})) if(bit(f.knowledge,i)) {
+    add('Item_'+name,'Guide knowledge #'+i,0);
+    if(name.startsWith('Bottle_')) add('Item_Bottle','Bottle contents known');
+  }
+  if (bit(f.knowledge,54)) add('Item_Melody_EponaSong','Epona');
+  if (!notes.player.isChild || bit(f.knowledge,52)) {
     add('Item_Medal_Light','Reached adulthood');
     add('Weapon_Sword_Master','Reached adulthood');
   }

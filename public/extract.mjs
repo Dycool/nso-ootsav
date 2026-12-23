@@ -1,4 +1,5 @@
 import { openSession } from './session.mjs';
+import { detectPlayer } from './live.mjs';
 import { ServiceError } from './auth.mjs';
 import { ingest, validate, binaryText, pages } from './notes.mjs';
 
@@ -30,7 +31,8 @@ export async function extract({token,language,country,version}) {
     if (!path.startsWith('/_next/') && !jar.has('a5_token') && ![...jar.keys()].some(k=>k.includes('session')))
       headers['X-GameWebToken']=token;
     if (jar.size) headers.Cookie=Array.from(jar,([key,value])=>key+'='+value).join('; ');
-    const response=await fetch(origin+path,{method:body?'POST':'GET',body,headers,redirect:'manual',signal:AbortSignal.timeout(20000)});
+    if(body) {headers.Origin=origin;headers.Referer=origin+path;}
+    const response=await fetch(origin+path,{method:body?'POST':'GET',body,headers,redirect:'manual',signal:AbortSignal.timeout(30000)});
     const cookies=response.headers.getSetCookie?.() ?? response.headers.getAll?.('Set-Cookie') ?? [];
     for (const header of cookies) {
       const pair=header.split(';',1)[0], i=pair.indexOf('=');
@@ -70,6 +72,7 @@ async function readMenus(get,query) {
     }
   }
   const missing=[];
+  let guide;
   for (const page of ['',...pages]) {
     const path='/oot'+(page?'/'+page:'');
     const state=refetch.has(page)?tree(page):page?homeTree:titleTree;
@@ -81,9 +84,13 @@ async function readMenus(get,query) {
     if (!response.ok || !response.headers.get('content-type')?.includes('text/x-component')) {
       missing.push(path);await response.body?.cancel();continue;
     }
-    ingest(notes,page,binaryText(new Uint8Array(await response.arrayBuffer())));
+    const text=binaryText(new Uint8Array(await response.arrayBuffer()));
+    if(page==='complete-guide') guide=text;
+    ingest(notes,page,text);
   }
   if (!notes.flags) throw new ServiceError('No synced Complete Guide data. Sync your game and retry. Zelda Notes',422);
   if (missing.length) notes.missingPages=missing;
+  if(!guide) throw Error('Complete Guide unavailable. Retry with your game connected.');
+  notes.player=await detectPlayer(get,guide,notes);
   return validate(notes);
 }

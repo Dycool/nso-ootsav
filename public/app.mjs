@@ -1,4 +1,5 @@
 import { begin,complete } from './oauth.mjs';
+import { bit, count } from './notes.mjs';
 import { convert } from './convert.mjs';
 import { archive } from './zip.mjs';
 
@@ -13,8 +14,10 @@ function status(message='',error=false) {
 }
 function show(id) {
   for (const section of document.querySelectorAll('section')) section.hidden=section.id!==id;
-  $('logout').hidden=!session;
-  document.body.classList.toggle('compact',['result','login'].includes(id));
+  $('controls').hidden=!session;
+  $('saved').hidden=!hasSaved();
+  $('begin').textContent=hasSaved()?'Sign in with another account':'Sign In';
+  document.body.classList.toggle('compact',id!=='landing');
   status();
 }
 async function run(message,action) {
@@ -55,10 +58,43 @@ async function api(path,body) {
   }
   return value;
 }
+const marker='ootsav.rememberUntil';
+let usingSaved=false;
+function hasSaved() {
+  try {return hosted&&Number(localStorage.getItem(marker))>Date.now();}
+  catch {return false;}
+}
+function clearMarker() {
+  try {localStorage.removeItem(marker);} catch {}
+  usingSaved=false;
+}
+async function forgetSaved() {
+  const {forget}=await import('./auth.mjs');
+  await forget();
+  clearMarker();
+}
+$('rememberBox').hidden=!hosted;
+$('forget').onclick=()=>run('Removing saved sign-in...',async()=>{
+  await forgetSaved();
+  reset();
+});
+$('resume').onclick=()=>run('Signing in with Nintendo...',async()=>{
+  if(!hasSaved()) return reset();
+  try {
+    session=await api('login',{resume:true});
+    usingSaved=true;
+    show('ready');
+  } catch(e) {
+    if(e.status!==401) throw e;
+    clearMarker();
+    reset();
+    throw Error('Saved sign-in expired or cookies are blocked. Sign in again.');
+  }
+});
 $('begin').onclick=()=>show('login');
 $('consent').onchange=()=>{
   $('open').disabled=!$('consent').checked;
-  if (!$('consent').checked) { pending=null;$('paste').hidden=true;$('link').value=''; }
+  if (!$('consent').checked) { pending=null;$('paste').disabled=true;$('link').value=''; }
 };
 $('open').onclick=()=>{
   const popup=window.open('about:blank','_blank');
@@ -67,7 +103,7 @@ $('open').onclick=()=>{
     popup.opener=null;
     pending=await begin();
     popup.location.replace(pending.url);
-    $('paste').hidden=false;
+    $('paste').disabled=false;
     status();
   });
 };
@@ -76,9 +112,16 @@ function signIn() {
   run('Signing in to Nintendo Switch Online…',async()=>{
     const input=complete($('link').value,pending);
     $('link').value=''; pending=null;
-    $('paste').hidden=true;
-    session=await api('login',input);
+    $('paste').disabled=true;
+    const remember=$('remember').checked&&hosted;
+    session=await api('login',{...input,remember});
+    usingSaved=remember&&!!session.expiresAt;
+    let stored=false;
+    if(usingSaved) {
+      try {localStorage.setItem(marker,String(session.expiresAt));stored=true;} catch {}
+    }
     show('ready');
+    if(remember&&!stored) status('Signed in, but this browser could not remember your account.',true);
   });
 }
 $('link').oninput=()=>{if ($('link').value.includes('session_token_code=')) signIn();};
@@ -89,11 +132,17 @@ $('clipboard').onclick=async()=>{
 };
 $('help').onclick=()=>$('guide').showModal();
 function reset() {
-  pending=null;notes=null;result=null;
-  $('consent').checked=false;$('open').disabled=true;$('link').value='';$('paste').hidden=true;
+  pending=null;notes=null;result=null;$('remember').checked=false;
+  $('consent').checked=false;$('open').disabled=true;$('link').value='';$('paste').disabled=true;
   show(session?'ready':'landing');
 }
-$('logout').onclick=()=>{session=null;reset();};
+$('logout').onclick=()=>run('Signing out...',async()=>{
+  session=null;
+  try { if(usingSaved) await forgetSaved(); }
+  catch {throw Error('Signed out here, but the saved login could not be removed. Retry Forget saved sign-in.');}
+  finally {reset();}
+});
+reset();
 for(const button of document.querySelectorAll('.back')) button.onclick=reset;
 async function prepare(value) {
   if(!templates) templates=await Promise.all(['progress','caption'].map(async name=>{
@@ -107,24 +156,32 @@ function render() {
   const infer=$('infer').checked;
   result=convert(notes,...templates,{infer});
   const {stats:s,warnings}=result.log;
-  $('stats').replaceChildren();
-  for (const [label,total] of [['Skulltulas',s.goldSkulltula],['Chests',s.treasureBox],['Heart pieces',s.heartPieces],['Quests',s.quests],['Songs',s.songs],['Hearts',s.hearts]]) {
-    const cell=document.createElement('div'),num=document.createElement('strong');
-    num.textContent=total;cell.append(num,label);$('stats').append(cell);
+  const f=notes.flags;
+  const missing=[
+    'Current health, magic, rupees, ammo, bottle contents and equipped slots are unavailable. Health starts full.',
+    'Door locks, switches, partial quests, exact spawn conditions and playtime may differ. Use a separate profile.',
+    infer?'Equipment, keys, room visits, planted beans and '+s.containers+' boss heart containers are inferred.':'Inferred equipment, keys, visits and boss rewards are excluded.',
+    'Guide markers, map states, custom songs, photos, mini-games and app statistics are omitted.',
+    ...warnings
+  ];
+  if(bit(f.location,21)) missing.push('Enemy Museum visit.');
+  if(infer&&bit(f.room,275)) missing.push("Room 27 in Ganon's Castle.");
+  for(const [key,label] of [['floor','Dungeon floors'],['hiddenGrotto','Hidden grottos'],['scarecrow','Scarecrow spots']]) {
+    const n=count(f[key]);
+    if(n) missing.push(label+' omitted ('+n+').');
   }
-  $('summary').textContent='Your reconstructed save is ready.';
-  $('detail').textContent=[
-    'Starts as child Link in Kokiri Forest. Use a separate profile. Current supplies and world events may differ.',
-    infer?'Includes '+s.containers+' assumed boss heart containers.':'Boss rewards and inferred equipment are excluded.',
-    ...warnings,...(notes.report?[]:['Play report missing. Enemy counts are unavailable.']),
-    ...(notes.missingPages?.length?['Some menus were unavailable. See notes.json.']:[])
-  ].join(' ');
+  if(!notes.report) missing.push('Enemy totals were unavailable.');
+  else if(s.minimumCounters||notes.report.defeatTotal!==s.enemies) missing.push('Exact defeat counts are unavailable for some enemies.');
+  if(notes.missingPages?.length) missing.push('Unavailable menus: '+notes.missingPages.join(', '));
+  $('detail').replaceChildren(...missing.map(text=>{
+    const li=document.createElement('li');li.textContent=text;return li;
+  }));
 }
 $('infer').onchange=render;
-$('extract').onclick=()=>run('Reading the Complete Guide, reports and adventure records…',async()=>prepare(await api('extract',session)));
+$('extract').onclick=()=>run('Reading Zelda Notes and checking for a live player…',async()=>prepare(await api('extract',session)));
 $('download').onclick=()=>{
   const link=document.createElement('a');
-  link.href=URL.createObjectURL(archive(result,notes));
+  link.href=URL.createObjectURL(archive(result));
   link.download='Ocarina-of-Time-save.zip';
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };

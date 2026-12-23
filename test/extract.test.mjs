@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { detectPlayer } from '../public/live.mjs';
+import { forget } from '../public/auth.mjs';
 import { api } from '../worker.mjs';
 import { begin, complete } from '../public/oauth.mjs';
 import { lengths, pages } from '../public/notes.mjs';
@@ -18,9 +20,26 @@ test('only accepts the current Nintendo authorization and same-origin requests',
   assert.equal((await post('extract',{})).status,401);
 });
 
+const chunk='static/chunks/7201-abc.js';
+const source=['sendMapSyncStartAction','sendAckAction','sendMapSyncEndAction'].map((name,i)=>
+  'createServerReference)("a'+i+'",b,"'+name+'")').join(';');
+const open={messageType:'open'};
+const ack={messageType:'map_sync_start_ack',gameSessionId:'game',needsAck:true,messageRequestId:'ack'};
+const player={isStopped:false,messageType:'map_sync_player_info',stageId:'Market_Child',zoneId:'Default',playerPos:[1,100,2],playerFront:[0,0,-1],isChild:true};
+const events=rows=>new Response(rows.map(m=>'data: '+JSON.stringify(m)+'\r\n\r\n').join(''),{headers:{'Content-Type':'text/event-stream'}});
+test('a live position requires a current game, matching title and stable flags',async()=>{
+  const read=rows=>detectPlayer(async path=>path.includes('/sse?')?events(rows):
+    new Response(path.includes(chunk)?source:'1:{"isSuccess":true}'),chunk,{flags:{room:[0]}});
+  for(const rows of [[open],[open,ack],[open,player],[open,ack,{...player,gameId:1}],
+      [open,ack,{...player,stageId:'LoadSaveData'}],[open,ack,{...player,playerPos:null}],[open,ack,{...player,isStopped:null}],
+      [open,ack,{messageType:'disconnected'},player]]) await assert.rejects(read(rows),/No active player/);
+  await assert.rejects(read([open,ack,{messageType:'update_save_data_flags',flags:{room:[1]}},player]),/save changed/);
+  await assert.rejects(read([open,ack,{...player,gameSessionId:'other'}]),/session changed/);
+});
+
 function guide() {
   const refs={};
-  let body='';
+  let body='f1:["'+chunk+'"]\n';
   for (const [k,n] of Object.entries(lengths)) {
     const id=Object.keys(refs).length.toString(16);
     refs[k]='$'+id;
@@ -37,7 +56,7 @@ for (const hosted of [false,true]) test((hosted?'Pages relay':'Local API')+' sig
   let requests=0,launchId,closed=false;
   const json=Response.json.bind(Response);
   const flight=data=>new Response(data,{headers:{'Content-Type':'text/x-component'}});
-  const actions=[],seen=[],attest=[];
+  const sync=[],remember=[],actions=[],seen=[],attest=[];
   t.mock.method(globalThis,'fetch',async (url,{headers,body,credentials})=>{
     if (hosted) {
       const request=new URL(url);
@@ -62,9 +81,15 @@ for (const hosted of [false,true]) test((hosted?'Pages relay':'Local API')+' sig
           launchId=session.launchId;
           return json({sessionId:launchId,webviewUrl:request.origin+'/api/nso/webview/'+launchId+'/proxy?url='+encodeURIComponent(service+'/title-select?lang=en')});
         }
+        if(request.pathname.startsWith('/api/nso/remember/')) {
+          const action=request.pathname.split('/').pop();
+          remember.push(action);
+          assert.deepEqual(JSON.parse(body),action==='save'?{sessionToken:'private'}:{});
+          return json(action==='resume'?{idToken:'id',accessToken:'account'}:{success:true,expiresAt:12345});
+        }
         assert.ok(launchId);
         if (request.pathname===root+launchId+'/close') {closed=true;return json({success:true});}
-        if (request.pathname.startsWith('/oot')) url=service+request.pathname;
+        if (['/oot','/continuous-connection/','/_next/'].some(x=>request.pathname.startsWith(x))) url=service+request.pathname+request.search;
         else {
           assert.ok(['/api/nso/webview/'+launchId+'/proxy','/api/nso/webview-static/5935781783175168'].includes(request.pathname));
           url=request.searchParams.get('url');
@@ -97,6 +122,15 @@ for (const hosted of [false,true]) test((hosted?'Pages relay':'Local API')+' sig
     if (!hosted) assert.match(headers.Cookie,/a5_token=fake/);
     else assert.equal(headers['X-GameWebToken'],undefined);
     if(p==='/title-select'&&!body) return new Response('/_next/static/chunks/app/title-select/page-123abc.js');
+    if(p==='/_next/'+chunk) return new Response(source);
+    if(p==='/continuous-connection/sse') {
+      assert.equal(new URL(url).searchParams.get('gameId'),'2');
+      return events([open,ack,player]);
+    }
+    if(p==='/oot/complete-guide'&&body) {
+      sync.push([headers['Next-Action'],JSON.parse(body)]);
+      return flight('1:{"isSuccess":true}');
+    }
     if(p.startsWith('/_next/')) return new Response([
       'createServerReference)("abc",b,"existsNplnUserInA5TokenAction")',
       'createServerReference)("def",b,"resolveRedirectPathByTitleAction")'
@@ -125,6 +159,17 @@ for (const hosted of [false,true]) test((hosted?'Pages relay':'Local API')+' sig
   assert.deepEqual(seen,['/oot',...pages.map(p=>'/oot/'+p)]);
   assert.equal(seen.length,12);
   if (hosted) {assert.ok(requests>20);assert.ok(closed);}
+  assert.equal(notes.player.stageId,'Market_Child');
+  const porter=sync[0][1][1];
+  assert.deepEqual(sync,[['a0',['2',porter,'complete-guide']],['a1',['ack']],['a2',['2',porter,'game']]]);
+  if(hosted) {
+    assert.deepEqual(remember,[]);
+    const saved=await (await post('login',{code:'example',verifier:'a'.repeat(48),remember:true})).json();
+    assert.deepEqual(saved,{...session,expiresAt:12345});
+    assert.deepEqual(await (await post('login',{resume:true})).json(),session);
+    await forget();
+    assert.deepEqual(remember,['save','resume','forget']);
+  }
   assert.equal(notes.flags.goldSkulltula[0],255);
   assert.deepEqual(notes.report,{playtimeTotal:10,defeatedEnemies:{}});
 });

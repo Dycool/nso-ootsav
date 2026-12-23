@@ -72,6 +72,29 @@ export class Save {
       (entry.group !== 1 || value <= 1), 'Invalid value for ' + field);
     this.view.setUint32(entry.at, value, true);
   }
+  pointer(field, groups, size) {
+    const entry=this.fields.get(id(field)), at=this.get(field);
+    check(groups.includes(entry?.group) && at>=this.start && at+size<=(this.tail??this.bytes.length));
+    return at;
+  }
+  string(field,value) {
+    const size=this.fields.get(id(field))?.group===15?32:64;
+    const at=this.pointer(field,[15,17],size);
+    const bytes=new TextEncoder().encode(value);
+    check(bytes.length<size);
+    this.bytes.fill(0,at,at+size);
+    this.bytes.set(bytes,at);
+  }
+  float(field,value) {
+    const entry=this.fields.get(id(field));
+    check(entry?.group===5 && Number.isFinite(value));
+    this.view.setFloat32(entry.at,value,true);
+  }
+  vector(field,value) {
+    const at=this.pointer(field,[11],12);
+    check(value.length===3 && value.every(Number.isFinite));
+    value.forEach((v,i)=>this.view.setFloat32(at+4*i,v,true));
+  }
   serialize() {
     if (!this.tail) return this.bytes.slice();
     const output = new Uint8Array(this.tail + (this.keys.size + 1) * 8);

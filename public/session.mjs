@@ -30,12 +30,16 @@ export async function openSession({token,language,country}) {
     const {Origin,Referer,...headers}=extra;
     let url;
     if(path.startsWith('/title-select?')) url=webviewUrl;
-    else if(path==='/title-select') url=proxy+'?url='+encodeURIComponent(serviceUri+'title-select');
+    else if(path==='/title-select'||(path==='/oot/complete-guide'&&body))
+      url=proxy+'?url='+encodeURIComponent(serviceUri+path.slice(1));
+    else if(path.startsWith('/continuous-connection/sse?')||path.startsWith('/_next/static/chunks/7201-'))
+      url=worker+path;
     else if(path.startsWith('/_next/static/chunks/app/title-select/'))
       url=worker+'/api/nso/webview-static/'+serviceId+'?v=20261117-inline-video-v2&url='+encodeURIComponent(serviceUri+path.slice(1));
     else if(path.startsWith('/oot')) url=worker+path;
     else throw Error('Unexpected menu request.');
-    return read(url,path.split('?')[0],{method:body?'POST':'GET',headers,body});
+    return read(url,path.split('?')[0],{method:body?'POST':'GET',headers,body,
+      signal:AbortSignal.timeout(path.startsWith('/continuous-connection/')?30000:25000)});
   };
   return {
     get,

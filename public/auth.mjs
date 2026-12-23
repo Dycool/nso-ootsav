@@ -85,7 +85,18 @@ async function makeNxapi() {
   return { coral, version };
 }
 
-export async function login({ code, verifier }) {
+async function remembered(action,body={}) {
+  if(globalThis.location?.origin!=='https://dycool.github.io') throw new ServiceError('Remembered sign-in',400);
+  const response=await fetch('https://nso-worker-backend.diogoenes0.workers.dev/api/nso/remember/'+action,{
+    method:'POST',credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000),
+    headers:{'Content-Type':json},body:JSON.stringify(body)
+  });
+  if(!response.ok) throw new ServiceError('Remembered sign-in',response.status);
+  return response.json();
+}
+export const forget=()=>remembered('forget');
+
+async function exchange({ code, verifier }) {
   if (typeof code !== 'string' || !code || code.length > 2048 || typeof verifier !== 'string' ||
       !/^[\w.~-]{43,128}$/.test(verifier)) throw new ServiceError('Sign-in link validation', 400);
   const session = await data('Nintendo sign-in link', ACCOUNT + 'session_token', { 'User-Agent': mobile, 'Content-Type':'application/x-www-form-urlencoded' },
@@ -95,6 +106,15 @@ export async function login({ code, verifier }) {
       client_id: CLIENT, session_token: required(session.session_token, 'Nintendo session'),
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer-session-token'
     }));
+  return {account,session};
+}
+
+export async function login({code,verifier,remember,resume}) {
+  let account,session;
+  if(resume) {
+    const saved=await remembered('resume');
+    account={access_token:saved.accessToken,id_token:saved.idToken};
+  } else ({account,session}=await exchange({code,verifier}));
   const profile = await data('Nintendo profile', 'https://api.accounts.nintendo.com/2.0.0/users/me', {
     Authorization: 'Bearer ' + required(account.access_token, 'Nintendo Account'),
     'User-Agent': 'NASDKAPI; Android', Accept: json, 'Accept-Language': 'en-GB'
@@ -111,5 +131,12 @@ export async function login({ code, verifier }) {
     id: SERVICE_ID, registrationToken: ''
   }, access, id, String(required(result.user?.id, 'Coral user')));
   // Only short-lived, game-specific access leaves this request.
-  return { token: required(service.accessToken, 'Zelda Notes'), country, language, version };
+  const accessInfo={token:required(service.accessToken,'Zelda Notes'),country,language,version};
+  if (remember && session) {
+    try {
+      const saved=await remembered('save',{sessionToken:session.session_token});
+      if(saved.success&&Number.isFinite(saved.expiresAt)) accessInfo.expiresAt=saved.expiresAt;
+    } catch { /* A blocked cookie must not interrupt this session. */ }
+  }
+  return accessInfo;
 }

@@ -18,6 +18,7 @@ export async function api(request) {
     return reply({error:'Unknown request.'},404);
   } catch(e) {
     if (e instanceof ServiceError) return reply({error:e.message},e.status>=400?e.status:502);
+    if (/^(No active player|The Complete Guide|The Zelda Notes|Zelda Notes (map|could)|Your save changed|Game session changed)/.test(e.message)) return reply({error:e.message},422);
     return reply({error:'The service returned an unexpected response. Sign in again and retry.'},502);
   }
 }

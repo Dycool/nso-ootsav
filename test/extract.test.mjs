@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { api } from '../worker.mjs';
+import { begin, complete } from '../public/oauth.mjs';
+import { lengths, pages } from '../public/notes.mjs';
+
+const post=(path,input,origin='https://local.test')=>api(new Request('https://local.test/api/'+path,{
+  method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(input)
+}));
+
+test('only accepts the current Nintendo authorization and same-origin requests',async()=>{
+  const pending=await begin();
+  const url=new URL(pending.url);
+  const redirect=url.searchParams.get('redirect_uri')+'#session_token_code=sample&state=';
+  assert.throws(()=>complete(redirect+'old',pending));
+  assert.deepEqual(complete(redirect+pending.state,pending),{code:'sample',verifier:pending.verifier});
+  assert.equal((await post('extract',{},'https://elsewhere.test')).status,403);
+  assert.equal((await post('extract',{})).status,401);
+});
+
+function guide() {
+  const refs={};
+  let body='';
+  for (const [k,n] of Object.entries(lengths)) {
+    const id=Object.keys(refs).length.toString(16);
+    refs[k]='$'+id;
+    body+=id+':o'+n.toString(16)+','+String.fromCharCode(255)+'\0'.repeat(n-1);
+  }
+  return Buffer.from(body+'a0:'+JSON.stringify(refs)+'\n','latin1');
+}
+
+test('sign in and extract with two selector actions and every menu, using synthetic responses',async t=>{
+  const json=Response.json.bind(Response);
+  const flight=data=>new Response(data,{headers:{'Content-Type':'text/x-component'}});
+  const actions=[],seen=[],attest=[];
+  t.mock.method(globalThis,'fetch',async (url,{headers,body})=>{
+    const {pathname:p,hostname}=new URL(url);
+    if(p.endsWith('/session_token')) return json({session_token:'private'});
+    if(p.endsWith('/api/token')) return json({access_token:'account',id_token:'id'});
+    if(p.endsWith('/users/me')) return json({id:'player',language:'en-GB',country:'GB',birthday:'2000-01-01'});
+    if(p==='/api/oauth/token') return json({access_token:'client'});
+    if(p.endsWith('/config')) return json({nso_version:'3.5.0'});
+    if(p.endsWith('/f')) {
+      attest.push(JSON.parse(body));
+      return json({encrypted_token_request:'YWJj'});
+    }
+    if(p.endsWith('/Login')) return json({status:0,result:{webApiServerCredential:{accessToken:'coral'},user:{id:123}}});
+    if(p.endsWith('/GetWebServiceToken')) return json({status:0,result:{accessToken:'example-game-token'}});
+    assert.equal(hostname,'api.lp1.87abc152.srv.nintendo.net');
+    if(p==='/') {
+      assert.equal(headers['X-GameWebToken'],'example-game-token');
+      return new Response(null,{status:302,headers:{'Set-Cookie':'a5_token=fake; HttpOnly'}});
+    }
+    assert.match(headers.Cookie,/a5_token=fake/);
+    if(p==='/title-select'&&!body) return new Response('/_next/static/chunks/app/title-select/page-123abc.js');
+    if(p.startsWith('/_next/')) return new Response([
+      'createServerReference)("abc",b,"existsNplnUserInA5TokenAction")',
+      'createServerReference)("def",b,"resolveRedirectPathByTitleAction")'
+    ].join(';'));
+    if(p==='/title-select') {
+      actions.push([headers['Next-Action'],JSON.parse(body)]);
+      return flight('1:{"isSuccess":true}');
+    }
+    assert.equal(headers.RSC,'1');
+    seen.push(p);
+    if(p==='/oot/complete-guide') return flight(guide());
+    if(p==='/oot/profile') return flight('1:{"playtimeTotal":10,"defeatedEnemies":{},"token":"secret"}');
+    if(p==='/oot/play-report') return flight('1:{"userAllAreaPlayReport":{"playtimeTotal":9}}');
+    return flight('1:{}');
+  });
+  const reply=await post('login',{code:'example',verifier:'a'.repeat(48)});
+  const session=await reply.json();
+  assert.deepEqual(session,{token:'example-game-token',language:'en-GB',country:'GB',version:'3.5.0'});
+  assert.deepEqual(attest.map(x=>x.hash_method),['1','2']);
+  assert.equal(attest[1].encrypt_token_request.parameter.id,5935781783175168);
+  const result=await post('extract',session);
+  const notes=await result.json();
+  assert.equal(result.status,200,notes.error);
+  assert.equal(result.headers.get('Cache-Control'),'no-store');
+  assert.deepEqual(actions,[['abc',[]],['def',[{title:'2',redirectPath:'/oot'}]]]);
+  assert.deepEqual(seen,['/oot',...pages.map(p=>'/oot/'+p)]);
+  assert.equal(seen.length,12);
+  assert.equal(notes.flags.goldSkulltula[0],255);
+  assert.deepEqual(notes.report,{playtimeTotal:10,defeatedEnemies:{}});
+});

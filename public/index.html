@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Ocarina of Time · Save Extractor</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M21 0 11 17H31ZM10 18 0 35H20ZM32 18 22 35H42Z"/></svg> OoT Save</div>
+    <nav><button id="logout" hidden>Sign out</button><button id="help"><span>?</span> Help</button></nav>
+  </header>
+  <main>
+    <article>
+      <div class="kicker">Zelda Notes</div>
+      <h1>Ocarina of Time</h1>
+      <div class="subtitle">Save File Extractor</div>
+      <section id="landing">
+        <p>Bring your Nintendo Switch 2 adventure to Longshot with a save rebuilt from Zelda Notes.</p>
+        <button class="primary" id="begin"><svg viewBox="0 0 32 30" aria-hidden="true"><path d="M13 2H9a7 7 0 0 0-7 7v12a7 7 0 0 0 7 7h4Z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M18 1h5a8 8 0 0 1 8 8v12a8 8 0 0 1-8 8h-5ZM22 17a2.8 2.8 0 1 0 5.6 0 2.8 2.8 0 1 0-5.6 0" fill-rule="evenodd"/><circle cx="8" cy="10" r="2.6"/></svg>Sign in with Nintendo</button>
+      </section>
+      <section id="login" hidden>
+        <p class="notice">This server processes your sign-in link. For authentication and request encryption, it shares Nintendo ID and Coral access tokens, account identifiers, locale and birth date with Ellie Gray’s nxapi service.</p>
+        <label><input id="consent" type="checkbox"> I agree to share this data with nxapi.</label>
+        <button class="primary" id="open" disabled>Open Nintendo Sign In ↗</button>
+        <div id="paste" hidden>
+          <p>Right-click <b>Select this person</b> on Nintendo’s page, copy the link address, then paste it here.</p>
+          <input type="password" id="link" aria-label="Nintendo redirect link" placeholder="Paste the link here" autocomplete="off">
+          <button id="clipboard" class="secondary">Paste from clipboard</button>
+        </div>
+        <button class="back">Back</button>
+      </section>
+      <section id="ready" hidden>
+        <p>Ready to read your latest synced adventure. Your console save stays untouched.</p>
+        <button class="primary" id="extract">Extract save file from Zelda Notes</button>
+      </section>
+      <section id="result" hidden>
+        <p id="summary"></p>
+        <div id="stats"></div>
+        <label><input type="checkbox" id="infer" checked> Include inferred items and boss rewards</label>
+        <p class="notice" id="detail"></p>
+        <button class="primary" id="download">Download save (.zip)</button>
+        <button class="back">Back</button>
+      </section>
+      <p role="status" id="status" hidden></p>
+    </article>
+  </main>
+  <footer>Unofficial Nintendo Switch Online tool <i>✦</i> Experimental reconstruction</footer>
+  <dialog id="guide">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <h2>Using OoT Save</h2>
+    <h3>Connect Zelda Notes</h3>
+    <p>Sync Ocarina of Time with Zelda Notes on your Switch 2 first. Sign in, copy the Nintendo account selection link, and press Extract. The site reads the game menus automatically.</p>
+    <h3>Try the save safely</h3>
+    <p>Close Longshot, back up your saves and use a separate profile. Extract only the <code>slot_00</code> folder into that profile’s <code>saves/save/&lt;user&gt;/</code> directory.</p>
+    <p>The save starts in Kokiri Forest. Position, current supplies and world switches can differ. Read <code>conversion.json</code> for inferred changes. Keep <code>notes.json</code> private.</p>
+  </dialog>
+</body></html>

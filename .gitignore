@@ -1,0 +1,10 @@
+*.har
+*.sav
+!public/base/*.sav
+*.zip
+.env*
+.dev.vars*
+.wrangler/
+node_modules/
+notes.json
+conversion.json

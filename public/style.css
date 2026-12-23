@@ -1,0 +1,54 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#e5c27e;--mute:#aec6be;--line:#d6c48940;--mint:#82e7bb}
+[hidden]{display:none!important}
+body{margin:0;min-height:100svh;display:flex;flex-direction:column;background:#051b1b url(forest.svg) center center/cover fixed;color:#faf6df;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+header,footer,.brand,button,nav,label,.kicker{display:flex;align-items:center}
+header{height:74px;padding:0 clamp(20px,5vw,86px);justify-content:space-between;border-bottom:1px solid #ccebd81c;background:#021617a1}
+.brand{font: bold 23px Georgia,serif;letter-spacing:.3px;gap:12px}
+.brand svg{fill:var(--gold);width:32px}
+button,input{font:inherit}
+button{color:inherit;background:none;border:0;gap:11px;cursor:pointer;justify-content:center;transition:background .18s,transform .18s}
+button:hover:not(:disabled){transform:translateY(-1px);color:white}
+button:disabled{opacity:.52;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+nav{gap:16px}
+nav button,.back{font-size:15px;color:#d0e4da;padding:8px 4px}
+#help span{border:1.6px solid;border-radius:50%;height:20px;width:20px;font:bold 14px/18px Georgia}
+main{flex:1;display:grid;place-items:center;padding:32px 16px}
+article,dialog{width:min(100%,476px);border:1px solid #d5bd7b80;border-radius:24px;padding:46px 46px 44px;text-align:center;position:relative;background:radial-gradient(ellipse at 50% 5%,#23584f88,transparent 58%),linear-gradient(155deg,#0b302dfc,#061e20fc);box-shadow:0 36px 80px #00151299,0 0 0 5px #071e1daf,inset 0 0 0 5px #061918,inset 0 0 0 6px #ad945031}
+.kicker,.subtitle{justify-content:center}
+.kicker{font:bold 12px/1.4 "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:3.6px;color:var(--gold);gap:14px}
+.kicker:before,.kicker:after{content:"";height:1px;width:48px;background:linear-gradient(90deg,transparent,var(--gold))}
+.kicker:after{transform:rotate(180deg)}
+h1,h2,.subtitle{font-family:Georgia,"Times New Roman",serif;font-weight:normal}
+h1{font-size:clamp(32px,8vw,46px);margin:13px 0 0;letter-spacing:-1.6px;line-height:1.12}
+.subtitle{font-size:23px;color:var(--gold);margin-top:2px}
+p{font-size:15.5px;line-height:1.55;color:#c1d5cd;margin:19px auto 26px;text-wrap:pretty}
+.primary,.secondary,input[type=password]{border-radius:13px;width:100%;padding:14px 12px;font-weight:650;min-height:54px}
+.primary{color:#052820;background:linear-gradient(#94e4bb,#6acba1);box-shadow:0 4px 18px #42c7941f,inset 0 1px #effff7a8}
+.primary:hover:not(:disabled){color:#001d15;background:#9af2c9}
+.secondary,input[type=password]{border:1px solid #96c2ad66;background:#63aa8d0b;font-size:15px;color:#dbece3}
+.secondary:hover:not(:disabled){background:#b4ffdc13}
+button svg{width:21px;height:21px}
+.primary svg{fill:currentColor;width:24px;height:24px}
+footer{padding:10px 20px 24px;color:var(--mute);font-size:13px;justify-content:center;text-align:center;gap:12px}
+i{font-style:normal;color:var(--gold)}
+h2{font-size:30px;margin:0 0 18px}
+h3{font-size:16px;color:var(--gold);margin:0}
+dialog{max-width:510px;text-align:left;padding:30px;max-height:86svh}
+dialog p{margin:6px 0 18px;font-size:15px}
+dialog::backdrop{background:#010a0dcc;backdrop-filter:blur(6px)}
+dialog button{float:right;font-size:25px}
+code{font-size:13px;overflow-wrap:anywhere}
+label{font-size:14px;text-align:left;gap:10px;margin:16px 0}
+input[type=checkbox]{width:18px;height:18px;flex-shrink:0;accent-color:var(--mint)}
+input[type=password]{margin-bottom:10px;font-weight:400;background:#021c1a}
+#paste p,.notice{font-size:14px;text-align:left;margin:16px 0;color:#c6ddd4}
+.back{margin:10px auto -13px}
+#status{font-size:14px;color:var(--mint);margin-bottom:0}
+#status.error{color:#ffc2ac}
+#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#0019186b;border-radius:13px;border:1px solid #87dfb032;padding:12px;font-size:13px;color:var(--mute)}
+#stats strong{display:block;font:26px Georgia;color:var(--gold)}
+#summary{margin:10px 0 18px}
+@media(max-width:550px){article{padding:35px 23px 32px}header{height:62px}footer{font-size:11px;padding:4px 16px 18px}main{padding:22px 15px}.subtitle{font-size:20px}p{font-size:15px}.primary{font-size:15px}.brand{font-size:20px}}
+@media(max-height:760px){header{height:56px}main{padding-block:18px}.compact article{padding-block:28px}footer{padding-bottom:10px}}

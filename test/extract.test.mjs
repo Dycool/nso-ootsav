@@ -34,20 +34,42 @@ for (const hosted of [false,true]) test((hosted?'Pages relay':'Local API')+' sig
     globalThis.location=new URL('https://dycool.github.io/nso-ootsav/');
     t.after(()=>{delete globalThis.location;});
   }
-  let requests=0;
+  let requests=0,launchId,closed=false;
   const json=Response.json.bind(Response);
   const flight=data=>new Response(data,{headers:{'Content-Type':'text/x-component'}});
   const actions=[],seen=[],attest=[];
-  t.mock.method(globalThis,'fetch',async (url,{headers,body})=>{
+  t.mock.method(globalThis,'fetch',async (url,{headers,body,credentials})=>{
     if (hosted) {
-      assert.equal(url,'https://nso-worker-backend.diogoenes0.workers.dev/api/nso/proxy');
+      const request=new URL(url);
+      assert.equal(request.origin,'https://nso-worker-backend.diogoenes0.workers.dev');
       requests++;
-      const payload=JSON.parse(body);
-      url=payload.targetUrl;
-      headers=payload.headers;
-      body=payload.data;
-      if(url.includes('/v4/')) assert.equal(payload.dataBase64,'YWJj');
-      if(url.endsWith('/session_token')) assert.match(body,/session_token_code=example/);
+      const service='https://api.lp1.87abc152.srv.nintendo.net';
+      const root='/api/nso/service/session/';
+      if (request.pathname==='/api/nso/proxy') {
+        const payload=JSON.parse(body);
+        url=payload.targetUrl;
+        assert.notEqual(new URL(url).origin,service);
+        headers=payload.headers;
+        body=payload.data;
+        if(url.includes('/v4/')) assert.equal(payload.dataBase64,'YWJj');
+        if(url.endsWith('/session_token')) assert.match(body,/session_token_code=example/);
+      } else {
+        assert.equal(credentials,'include');
+        if (request.pathname===root+'create') {
+          const session=JSON.parse(body);
+          assert.equal(session.token,'example-game-token');
+          assert.equal(session.serviceId,'5935781783175168');
+          launchId=session.launchId;
+          return json({sessionId:launchId,webviewUrl:request.origin+'/api/nso/webview/'+launchId+'/proxy?url='+encodeURIComponent(service+'/title-select?lang=en')});
+        }
+        assert.ok(launchId);
+        if (request.pathname===root+launchId+'/close') {closed=true;return json({success:true});}
+        if (request.pathname.startsWith('/oot')) url=service+request.pathname;
+        else {
+          assert.ok(['/api/nso/webview/'+launchId+'/proxy','/api/nso/webview-static/5935781783175168'].includes(request.pathname));
+          url=request.searchParams.get('url');
+        }
+      }
     }
     const {pathname:p,hostname}=new URL(url);
     if(p.endsWith('/session_token')) return json({session_token:'private'});
@@ -73,7 +95,7 @@ for (const hosted of [false,true]) test((hosted?'Pages relay':'Local API')+' sig
       return new Response(null,{status:302,headers:{'Set-Cookie':'a5_token=fake; HttpOnly'}});
     }
     if (!hosted) assert.match(headers.Cookie,/a5_token=fake/);
-    else if (!p.startsWith('/_next/')) assert.equal(headers['X-GameWebToken'],'example-game-token');
+    else assert.equal(headers['X-GameWebToken'],undefined);
     if(p==='/title-select'&&!body) return new Response('/_next/static/chunks/app/title-select/page-123abc.js');
     if(p.startsWith('/_next/')) return new Response([
       'createServerReference)("abc",b,"existsNplnUserInA5TokenAction")',
@@ -102,7 +124,7 @@ for (const hosted of [false,true]) test((hosted?'Pages relay':'Local API')+' sig
   assert.deepEqual(actions,[['abc',[]],['def',[{title:'2',redirectPath:'/oot'}]]]);
   assert.deepEqual(seen,['/oot',...pages.map(p=>'/oot/'+p)]);
   assert.equal(seen.length,12);
-  if (hosted) assert.ok(requests>20);
+  if (hosted) {assert.ok(requests>20);assert.ok(closed);}
   assert.equal(notes.flags.goldSkulltula[0],255);
   assert.deepEqual(notes.report,{playtimeTotal:10,defeatedEnemies:{}});
 });

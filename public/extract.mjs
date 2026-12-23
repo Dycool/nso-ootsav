@@ -1,4 +1,4 @@
-import { upstream } from './relay.mjs';
+import { openSession } from './session.mjs';
 import { ServiceError } from './auth.mjs';
 import { ingest, validate, binaryText, pages } from './notes.mjs';
 
@@ -14,7 +14,12 @@ export async function extract({token,language,country,version}) {
       !/^[a-zA-Z-]{2,20}$/.test(language) || !/^[A-Z]{2}$/.test(country) || !/^\d+\.\d+\.\d+$/.test(version))
     throw new ServiceError('Zelda Notes session',401);
   const jar=new Map();
-  const notes={};
+  const query='?'+new URLSearchParams({lang:language,na_lang:language,na_country:country});
+  if (globalThis.location?.origin==='https://dycool.github.io') {
+    const session=await openSession({token,language,country});
+    try { return await readMenus(session.get,query); }
+    finally { await session.close(); }
+  }
   async function get(path, extra={}, body) {
     const headers={
       'User-Agent':'Mozilla/5.0 (Linux; Android 10; Build/QP1A.190711.020; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/80.0.3987.162 Mobile Safari/537.36 com.nintendo.znca/'+version,
@@ -25,7 +30,7 @@ export async function extract({token,language,country,version}) {
     if (!path.startsWith('/_next/') && !jar.has('a5_token') && ![...jar.keys()].some(k=>k.includes('session')))
       headers['X-GameWebToken']=token;
     if (jar.size) headers.Cookie=Array.from(jar,([key,value])=>key+'='+value).join('; ');
-    const response=await upstream(origin+path,{method:body?'POST':'GET',body,headers,redirect:'manual',signal:AbortSignal.timeout(20000)});
+    const response=await fetch(origin+path,{method:body?'POST':'GET',body,headers,redirect:'manual',signal:AbortSignal.timeout(20000)});
     const cookies=response.headers.getSetCookie?.() ?? response.headers.getAll?.('Set-Cookie') ?? [];
     for (const header of cookies) {
       const pair=header.split(';',1)[0], i=pair.indexOf('=');
@@ -35,15 +40,19 @@ export async function extract({token,language,country,version}) {
     jar.set('na_country',country);
     return response;
   }
-  const query='?'+new URLSearchParams({lang:language,na_lang:language,na_country:country});
   const start=await get('/'+query,{Accept:'text/html'});
   await start.body?.cancel();
   if (start.status>=400) throw new ServiceError('Zelda Notes launch',start.status);
+  return readMenus(get,query);
+}
+
+async function readMenus(get,query) {
+  const notes={};
   const select=await get('/title-select'+query,{Accept:'text/html'});
   if (!select.ok) throw new ServiceError('Zelda Notes selector',select.status);
   // Next.js action IDs change on deploy. Read only the selector's own chunk,
   // and invoke only the two lookups used when entering title 2.
-  const script=(await select.text()).match(/static\/chunks\/app\/title-select\/page-[a-zA-Z0-9_-]+\.js(?:\?dpl=[a-zA-Z0-9_-]+)?/)?.[0];
+  const script=(await select.text()).replace(/%2F/gi,'/').replace(/%3F/gi,'?').replace(/%3D/gi,'=').match(/static\/chunks\/app\/title-select\/page-[a-zA-Z0-9_-]+\.js(?:\?dpl=[a-zA-Z0-9_-]+)?/)?.[0];
   if (script) {
     const source=await (await get('/_next/'+script)).text();
     const actions=new Map();

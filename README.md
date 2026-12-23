@@ -15,7 +15,6 @@
 1. Sync your adventure with **Zelda Notes**.
 2. Sign in with your Nintendo Account and select **Extract save file from Zelda Notes**.
 3. Review your progress and download the ZIP.
-4. Close Longshot and copy `slot_00` into a separate profile’s `saves/save/<user>/` folder.
 
 > ⚠️ **Experimental** — Back up your saves first. You start as child Link in Kokiri Forest. Items, supplies and world events may differ from your Switch 2 save.
 

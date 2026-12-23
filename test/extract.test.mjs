@@ -29,11 +29,26 @@ function guide() {
   return Buffer.from(body+'a0:'+JSON.stringify(refs)+'\n','latin1');
 }
 
-test('sign in and extract with two selector actions and every menu, using synthetic responses',async t=>{
+for (const hosted of [false,true]) test((hosted?'Pages relay':'Local API')+' signs in and reads every menu with synthetic responses',async t=>{
+  if (hosted) {
+    globalThis.location=new URL('https://dycool.github.io/nso-ootsav/');
+    t.after(()=>{delete globalThis.location;});
+  }
+  let requests=0;
   const json=Response.json.bind(Response);
   const flight=data=>new Response(data,{headers:{'Content-Type':'text/x-component'}});
   const actions=[],seen=[],attest=[];
   t.mock.method(globalThis,'fetch',async (url,{headers,body})=>{
+    if (hosted) {
+      assert.equal(url,'https://nso-worker-backend.diogoenes0.workers.dev/api/nso/proxy');
+      requests++;
+      const payload=JSON.parse(body);
+      url=payload.targetUrl;
+      headers=payload.headers;
+      body=payload.data;
+      if(url.includes('/v4/')) assert.equal(payload.dataBase64,'YWJj');
+      if(url.endsWith('/session_token')) assert.match(body,/session_token_code=example/);
+    }
     const {pathname:p,hostname}=new URL(url);
     if(p.endsWith('/session_token')) return json({session_token:'private'});
     if(p.endsWith('/api/token')) return json({access_token:'account',id_token:'id'});
@@ -42,16 +57,23 @@ test('sign in and extract with two selector actions and every menu, using synthe
     if(p.endsWith('/config')) return json({nso_version:'3.5.0'});
     if(p.endsWith('/f')) {
       attest.push(JSON.parse(body));
-      return json({encrypted_token_request:'YWJj'});
+      return json({f:'example',request_id:'sample',timestamp:123});
+    }
+    if(p.endsWith('/encrypt-request')) {
+      const encrypted=JSON.parse(body);
+      if (encrypted.token) assert.equal(JSON.parse(encrypted.data).parameter.id,5935781783175168);
+      return json({data:'YWJj'});
     }
     if(p.endsWith('/Login')) return json({status:0,result:{webApiServerCredential:{accessToken:'coral'},user:{id:123}}});
     if(p.endsWith('/GetWebServiceToken')) return json({status:0,result:{accessToken:'example-game-token'}});
     assert.equal(hostname,'api.lp1.87abc152.srv.nintendo.net');
     if(p==='/') {
       assert.equal(headers['X-GameWebToken'],'example-game-token');
+      if (hosted) return new Response('');
       return new Response(null,{status:302,headers:{'Set-Cookie':'a5_token=fake; HttpOnly'}});
     }
-    assert.match(headers.Cookie,/a5_token=fake/);
+    if (!hosted) assert.match(headers.Cookie,/a5_token=fake/);
+    else if (!p.startsWith('/_next/')) assert.equal(headers['X-GameWebToken'],'example-game-token');
     if(p==='/title-select'&&!body) return new Response('/_next/static/chunks/app/title-select/page-123abc.js');
     if(p.startsWith('/_next/')) return new Response([
       'createServerReference)("abc",b,"existsNplnUserInA5TokenAction")',
@@ -72,7 +94,7 @@ test('sign in and extract with two selector actions and every menu, using synthe
   const session=await reply.json();
   assert.deepEqual(session,{token:'example-game-token',language:'en-GB',country:'GB',version:'3.5.0'});
   assert.deepEqual(attest.map(x=>x.hash_method),['1','2']);
-  assert.equal(attest[1].encrypt_token_request.parameter.id,5935781783175168);
+  assert.equal(attest[1].coral_user_id,'123');
   const result=await post('extract',session);
   const notes=await result.json();
   assert.equal(result.status,200,notes.error);
@@ -80,6 +102,7 @@ test('sign in and extract with two selector actions and every menu, using synthe
   assert.deepEqual(actions,[['abc',[]],['def',[{title:'2',redirectPath:'/oot'}]]]);
   assert.deepEqual(seen,['/oot',...pages.map(p=>'/oot/'+p)]);
   assert.equal(seen.length,12);
+  if (hosted) assert.ok(requests>20);
   assert.equal(notes.flags.goldSkulltula[0],255);
   assert.deepEqual(notes.report,{playtimeTotal:10,defeatedEnemies:{}});
 });

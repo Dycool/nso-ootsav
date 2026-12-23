@@ -1,5 +1,6 @@
+import { upstream } from './relay.mjs';
 // Sign-in adapted from Dycool/CoralWeb (see LICENSE-CoralWeb).
-import { CLIENT } from './public/oauth.mjs';
+import { CLIENT } from './oauth.mjs';
 
 const ACCOUNT = 'https://accounts.nintendo.com/connect/1.0.0/api/';
 const NX = 'https://nxapi-znca-api.fancy.org.uk/api/znca/';
@@ -17,7 +18,7 @@ export class ServiceError extends Error {
 
 // Never propagate upstream error bodies, cookies or credentials to the UI.
 async function request(stage, url, headers, body) {
-  const response = await fetch(url, {
+  const response = await upstream(url, {
     method: body ? 'POST' : 'GET', headers, body, redirect: 'error',
     signal: AbortSignal.timeout(25000)
   });
@@ -57,16 +58,24 @@ async function makeNxapi() {
   }, JSON.stringify(body));
   async function coral(path, parameter, token, na_id, coralId) {
     const url = CORAL + path;
-    const encrypted = await nx('f', {
-      hash_method: coralId ? '2' : '1', token, na_id, coral_user_id: coralId,
-      encrypt_token_request: { url, parameter: { f:'', timestamp:0, requestId:'', ...parameter } }
+    const attestation = await nx('f', {
+      hash_method: coralId ? '2' : '1', token, na_id, coral_user_id: coralId
+    });
+    const timestamp = Number(attestation.timestamp);
+    if (!Number.isFinite(timestamp)) throw new ServiceError('nxapi timestamp');
+    const encrypted = await nx('encrypt-request', {
+      url, token:coralId ? token : null,
+      data:JSON.stringify({parameter:{...parameter,
+        f:required(attestation.f,'nxapi attestation'),timestamp,
+        requestId:required(attestation.request_id,'nxapi request ID')
+      }})
     });
     const response = await request('Nintendo ' + path, url, {
       'X-ProductVersion': version, 'X-Platform': 'Android',
       'User-Agent': 'com.nintendo.znca/' + version + '(Android/12)',
       'Content-Type': 'application/octet-stream', Accept: 'application/octet-stream,application/json',
       'Accept-Language': parameter.language || 'en-GB', ...(coralId && { Authorization: 'Bearer ' + token })
-    }, decode(required(encrypted.encrypted_token_request,'nxapi Coral request')));
+    }, decode(required(encrypted.data,'nxapi Coral request')));
     const bytes = new Uint8Array(await response.arrayBuffer());
     const text = new TextDecoder().decode(bytes).trimStart();
     const reply = text.startsWith('{') ? JSON.parse(text) : await nx('decrypt-response', { data: encode(bytes) });

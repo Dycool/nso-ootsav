@@ -4,7 +4,7 @@
 
 # OoT Save
 
-**Rebuild your Ocarina of Time save for Longshot using Zelda Notes on Nintendo Switch 2.**
+**Rebuild your Ocarina of Time save for Longshot using Zelda Notes.**
 
 🌐 **[Open OoT Save](https://dycool.github.io/nso-ootsav/)**
 
